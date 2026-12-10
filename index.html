@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f7f4ee">
+<title>Lightbox</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<input id="file" type="file" accept="image/*" hidden>
+
+<!-- ============ SETUP ============ -->
+<section id="setup">
+  <header class="bar">
+    <div class="brand"><img src="icons/icon.svg" alt=""><span>Lightbox</span></div>
+    <button id="calBtn" class="chip"><i class="dot"></i><span id="calLabel">Calibrate</span></button>
+  </header>
+
+  <main class="wrap">
+    <div id="calWarn" class="notice" hidden>
+      <strong>Calibrate first.</strong> Until you do, the sizes in cm are only a guess.
+      <button id="calWarnBtn" class="textbtn">Calibrate</button>
+    </div>
+
+    <div id="stage">
+      <canvas id="preview"></canvas>
+
+      <div id="empty">
+        <svg viewBox="0 0 160 120" aria-hidden="true">
+          <rect x="52" y="14" width="56" height="96" rx="9" fill="#fffdf9" stroke="#d8d0c3" stroke-width="2"/>
+          <path d="M22 40 L120 22 L140 92 L40 106 Z" fill="#fffdf9" fill-opacity=".55" stroke="#e4572e" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M62 82 C70 58 84 50 96 62 S104 80 94 86" fill="none" stroke="#1d1b18" stroke-width="3" stroke-linecap="round"/>
+          <path d="M112 50 l14 -26 6 3 -14 26 -7 4 z" fill="#f2c94c" stroke="#1d1b18" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <h2>Trace anything, at any size</h2>
+        <p>Lay paper on your phone and trace at true scale. For big drawings, slide the phone under the paper one tile at a time.</p>
+        <div class="row">
+          <label for="file" class="btn primary">Choose image</label>
+          <button class="btn urlBtn">From link</button>
+        </div>
+      </div>
+
+      <div class="stage-top" id="badges" hidden>
+        <span id="sizeBadge" class="pill"></span>
+        <span id="tileBadge" class="pill"></span>
+      </div>
+      <div class="stage-actions" id="stageActions" hidden>
+        <button id="cropBtn" class="glass">
+          <svg viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></svg>Crop
+        </button>
+        <label for="file" class="glass">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>Replace
+        </label>
+        <button class="glass urlBtn">
+          <svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Link
+        </button>
+      </div>
+    </div>
+    <p class="hint" id="previewHint" hidden>Pinch to resize · tap a tile to start there</p>
+
+    <div id="controls" hidden>
+      <section class="card">
+        <h3>Size</h3>
+        <div class="fields">
+          <label class="field"><span>Width</span>
+            <div class="input"><input id="wCm" type="number" inputmode="decimal" step="0.1" min="1"><em>cm</em></div></label>
+          <span class="times">×</span>
+          <label class="field"><span>Height</span>
+            <div class="input"><input id="hCm" type="number" inputmode="decimal" step="0.1" min="1"><em>cm</em></div></label>
+        </div>
+        <p id="tileInfo" class="sub"></p>
+      </section>
+
+      <section class="card">
+        <h3>Paper</h3>
+        <div class="fields">
+          <label class="field grow"><span>Sheet</span>
+            <div class="input select"><select id="paper">
+              <option>A4</option><option>A3</option><option>A2</option><option>A1</option><option>A0</option>
+              <option>Letter</option><option>Tabloid</option><option value="Custom">Custom…</option>
+            </select></div></label>
+          <label class="field"><span>Margin</span>
+            <div class="input"><input id="margin" type="number" inputmode="decimal" step="0.5" min="0"><em>cm</em></div></label>
+        </div>
+        <div class="fields" id="customRow" hidden>
+          <label class="field"><span>Sheet width</span>
+            <div class="input"><input id="pW" type="number" inputmode="decimal" step="0.5" min="1"><em>cm</em></div></label>
+          <label class="field"><span>Sheet height</span>
+            <div class="input"><input id="pH" type="number" inputmode="decimal" step="0.5" min="1"><em>cm</em></div></label>
+        </div>
+        <div class="status-row">
+          <p id="paperStatus"></p>
+          <button id="fitBtn" class="btn small">Fit</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h3>Tiles</h3>
+        <div class="seg" id="orient">
+          <button data-v="portrait"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>Portrait</button>
+          <button data-v="landscape"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/></svg>Landscape</button>
+        </div>
+        <label class="slider"><span>Overlap</span><output id="ovVal"></output>
+          <input id="overlap" type="range" min="8" max="30" step="1"></label>
+      </section>
+
+      <section class="card">
+        <h3>Look</h3>
+        <div class="seg" id="mode">
+          <button data-v="original">Original</button><button data-v="outline">Outline</button><button data-v="threshold">Black &amp; white</button>
+        </div>
+        <label class="slider" data-for="outline"><span>Detail</span><output id="edgeVal"></output>
+          <input id="edge" type="range" min="1" max="100" step="1"></label>
+        <label class="slider" data-for="outline"><span>Line weight</span><output id="lineVal"></output>
+          <input id="line" type="range" min="0.2" max="1.6" step="0.1"></label>
+        <label class="slider" data-for="threshold"><span>Cut-off</span><output id="threshVal"></output>
+          <input id="thresh" type="range" min="10" max="245" step="1"></label>
+        <div class="switches">
+          <label class="switch"><input id="invert" type="checkbox"><i></i>Invert</label>
+          <label class="switch"><input id="mirror" type="checkbox"><i></i>Mirror</label>
+          <label class="switch"><input id="gridOn" type="checkbox"><i></i>Grid</label>
+          <label class="field inline" id="gridSpacing"><span>every</span>
+            <div class="input"><input id="gridCm" type="number" inputmode="decimal" step="0.5" min="0.5"><em>cm</em></div></label>
+        </div>
+      </section>
+
+      <button id="resetDone" class="textbtn center">Clear tile progress</button>
+    </div>
+  </main>
+
+  <div class="dock" id="dock" hidden>
+    <button id="startBtn" class="btn primary big">
+      <span>Start tracing</span><small id="startTile"></small>
+    </button>
+  </div>
+</section>
+
+<!-- ============ CROP ============ -->
+<section id="cropView" class="full dark" hidden>
+  <header class="bar">
+    <button id="cropCancel" class="chip">Cancel</button>
+    <h1>Crop</h1>
+    <button id="cropApply" class="chip accent">Apply</button>
+  </header>
+  <div id="cropStage"><canvas id="cropCanvas"></canvas></div>
+  <div class="crop-tools">
+    <div class="seg dark" id="cropRatio">
+      <button data-v="0">Free</button><button data-v="1">1:1</button><button data-v="0.75">3:4</button><button data-v="1.3333">4:3</button>
+    </div>
+    <button id="cropReset" class="btn small ghost">Reset</button>
+  </div>
+  <p class="hint light" id="cropInfo"></p>
+</section>
+
+<!-- ============ CALIBRATION ============ -->
+<section id="cal" class="full" hidden>
+  <header class="bar">
+    <div class="brand"><span>Calibrate</span></div>
+    <button id="calDone" class="chip accent">Done</button>
+  </header>
+  <div id="calStage">
+    <div id="card"><span>Bank card<br><small>54 × 85.6 mm</small></span></div>
+    <canvas id="ruler"></canvas>
+  </div>
+  <div class="cal-controls">
+    <p>Push a bank card into the top-left corner, then adjust until the orange box matches it exactly.</p>
+    <div class="row">
+      <button id="calMinus" class="btn round">−</button>
+      <input id="calRange" type="range" min="3" max="14" step="0.01">
+      <button id="calPlus" class="btn round">+</button>
+    </div>
+    <p class="sub center" id="calVal"></p>
+  </div>
+</section>
+
+<!-- ============ TRACE ============ -->
+<section id="traceView" hidden>
+  <canvas id="trace"></canvas>
+  <div id="lock"></div>
+  <div id="tapDots"></div>
+  <div id="panel" hidden>
+    <div class="panel-head">
+      <div><strong id="tileName"></strong><span id="tileProg"></span></div>
+      <span id="liveSize" class="pill dark"></span>
+    </div>
+    <div class="panel-mid">
+      <div id="map"></div>
+      <div class="pad4">
+        <button data-d="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+        <button data-d="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button data-d="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button data-d="down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+    </div>
+    <div class="panel-actions">
+      <button id="exitBtn" class="btn ghost">Setup</button>
+      <button id="doneNext" class="btn ghost">Done ✓</button>
+      <button id="lockBtn" class="btn primary">Lock</button>
+    </div>
+    <p class="panel-note">Pinch to resize. To unlock later, tap 4× quickly or hold a top corner for 2 s.</p>
+  </div>
+</section>
+
+<dialog id="urlDlg">
+  <form method="dialog">
+    <h3>Load from a link</h3>
+    <p class="sub">Some sites block this. If it fails, long-press the image and share it to Lightbox instead.</p>
+    <div class="input"><input id="urlInput" type="url" placeholder="https://…" autocomplete="off"></div>
+    <div class="row end">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close('cancel')">Cancel</button>
+      <button value="ok" class="btn primary" id="urlOk">Load</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
