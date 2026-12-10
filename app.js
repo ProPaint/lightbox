@@ -19,6 +19,9 @@ const DEFAULTS = {
   mode: 'outline', edge: 55, lineMm: 0.6, thresh: 128,
   invert: false, mirror: false, grid: false, gridCm: 2,
   paper: 'A3', customW: 500, customH: 700, marginMm: 10,
+  move: 'tiles',        // 'tiles' (step between overlapping tiles) or 'pan' (drag the image freely)
+  zoomLock: true,       // ignore pinch-to-resize while tracing
+  view: { x: 0, y: 0 }, // free pan: tiled-area mm shown at the screen's top-left
   place: 'center',      // drawing on the sheet: 'center' or 'corner' (top-left, at the margin)
   tile: { c: 0, r: 0 }, done: [], gridKey: '',
   crop: null,           // {x, y, w, h} as fractions of the full picture, or null for none
@@ -298,17 +301,32 @@ function grid() {
 
 const hasInk = (g, c, r) => c * g.sx < g.ox + g.W && c * g.sx + g.tw > g.ox && r * g.sy < g.oy + g.H && r * g.sy + g.th > g.oy;
 
-/* Paper corners that show on tile (c,r), as words ("top-left"…). */
-function cornersIn(g, c, r) {
-  const x0 = c * g.sx, y0 = r * g.sy, s = g.sheet, out = [];
+const panMode = () => S.move === 'pan';
+
+/* Tiled-area mm at the screen's top-left: the current tile, or the free-pan view. */
+function viewOrigin(g) {
+  return panMode() ? { x: S.view.x, y: S.view.y } : { x: S.tile.c * g.sx, y: S.tile.r * g.sy };
+}
+
+function clampView(g) {
+  const s = g.sheet;
+  const minX = Math.min(0, s.x, g.ox) - g.tw * 0.75, maxX = Math.max(g.totalW, s.x + s.w, g.ox + g.W) - g.tw * 0.25;
+  const minY = Math.min(0, s.y, g.oy) - g.th * 0.75, maxY = Math.max(g.totalH, s.y + s.h, g.oy + g.H) - g.th * 0.25;
+  S.view = { x: clamp(S.view.x, minX, maxX), y: clamp(S.view.y, minY, maxY) };
+}
+
+/* Paper corners that show on a screen whose top-left is at (x0,y0), as words ("top-left"…). */
+function cornersAt(g, x0, y0) {
+  const s = g.sheet, out = [];
   for (const [n, X, Y] of [['top-left', s.x, s.y], ['top-right', s.x + s.w, s.y],
     ['bottom-left', s.x, s.y + s.h], ['bottom-right', s.x + s.w, s.y + s.h]]) {
     if (X > x0 + 1 && X < x0 + g.tw - 1 && Y > y0 + 1 && Y < y0 + g.th - 1) out.push(n);
   }
   return out;
 }
-function placeHint(g, c, r) {
-  const k = cornersIn(g, c, r);
+const cornersIn = (g, c, r) => cornersAt(g, c * g.sx, r * g.sy);
+function placeHint(g, x0, y0) {
+  const k = cornersAt(g, x0, y0);
   return k.length ? `Put the paper's ${k[0]} corner on the blue corner mark (grey is off the paper)` : '';
 }
 
@@ -415,6 +433,13 @@ function renderPreview() {
   // image
   if (proc) x.drawImage(proc, g.ox, g.oy, g.W, g.H);
   if (S.grid) drawGrid(x, g, 1 / k);
+  if (panMode()) {               // free pan: show the screen's current spot
+    const v = S.view;
+    x.fillStyle = 'rgba(228,87,46,.12)'; x.fillRect(v.x, v.y, g.tw, g.th);
+    x.strokeStyle = '#e4572e'; x.lineWidth = 2.5 / k; x.strokeRect(v.x, v.y, g.tw, g.th);
+    x.restore();
+    return;
+  }
   // tiles
   const { c, r } = S.tile;
   for (let rr = 0; rr < g.rows; rr++) {
@@ -474,13 +499,19 @@ function renderSetup() {
   syncInputs();
   const n = g.cols * g.rows;
   $('#sizeBadge').textContent = `${cm(g.W)} × ${cm(g.H)} cm`;
-  $('#tileBadge').textContent = `${n} tile${n > 1 ? 's' : ''}` + (S.done.length ? ` · ${S.done.length} done` : '');
-  $('#tileInfo').textContent =
-    `${g.cols} × ${g.rows} tiles, each ${cm(g.tw)} × ${cm(g.th)} cm, overlapping by ${cm(g.ov)} cm.` +
-    (cornersIn(g, 0, 0).length ? " To start, put the paper's top-left corner on the blue mark on tile A1." : '');
+  const pan = panMode();
+  $('#tileBadge').textContent = pan ? 'Free pan' : `${n} tile${n > 1 ? 's' : ''}` + (S.done.length ? ` · ${S.done.length} done` : '');
+  $('#tileInfo').textContent = pan
+    ? `The screen shows ${cm(g.tw)} × ${cm(g.th)} cm of the drawing at a time.`
+    : `${g.cols} × ${g.rows} tiles, each ${cm(g.tw)} × ${cm(g.th)} cm, overlapping by ${cm(g.ov)} cm.` +
+      (cornersIn(g, 0, 0).length ? " To start, put the paper's top-left corner on the blue mark on tile A1." : '');
+  $('#moveInfo').textContent = pan
+    ? 'Unlock, drag the image until it lines up with what you have traced (or with the paper edges), then lock again. Tap the preview to choose where to start.'
+    : 'Step from tile to tile, lining up the red crosshairs in the overlaps.';
+  $('#previewHint').textContent = pan ? 'Pinch to resize · tap to choose where to start' : 'Pinch to resize · tap a tile to start there';
   let blank = 0;
   for (let rr = 0; rr < g.rows; rr++) for (let cc = 0; cc < g.cols; cc++) if (!hasInk(g, cc, rr)) blank++;
-  $('#placeHint').textContent = blank && S.place === 'center'
+  $('#placeHint').textContent = !pan && blank && S.place === 'center'
     ? `${blank} tile${blank > 1 ? 's are' : ' is'} blank paper between the corner and the drawing. Top-left avoids ${blank > 1 ? 'them' : 'it'}.` : '';
 
   const dims = paperDims();
@@ -498,15 +529,17 @@ function renderSetup() {
   $('#customRow').hidden = S.paper !== 'Custom';
   $('#fitBtn').textContent = `Fit to ${name}`;
 
-  setSeg('orient', S.orient); setSeg('mode', S.mode); setSeg('place', S.place);
+  setSeg('orient', S.orient); setSeg('mode', S.mode); setSeg('place', S.place); setSeg('move', S.move);
+  $('#overlapRow').hidden = pan;
+  $('#zoomLock').checked = S.zoomLock;
   $$('[data-for]').forEach((l) => { l.hidden = l.dataset.for !== S.mode; });
   $('#gridSpacing').hidden = !S.grid;
   $('#ovVal').textContent = `${S.overlapMm} mm`;
   $('#edgeVal').textContent = S.edge;
   $('#lineVal').textContent = `${S.lineMm.toFixed(1)} mm`;
   $('#threshVal').textContent = S.thresh;
-  $('#startTile').textContent = `at tile ${tileName(S.tile.c, S.tile.r)}`;
-  $('#resetDone').hidden = !S.done.length;
+  $('#startTile').textContent = pan ? 'free pan' : `at tile ${tileName(S.tile.c, S.tile.r)}`;
+  $('#resetDone').hidden = pan || !S.done.length;
   renderPreview();
 }
 
@@ -545,6 +578,8 @@ function bindSetup() {
   check('invert', 'invert'); check('mirror', 'mirror'); check('gridOn', 'grid');
   $$('#orient button').forEach((b) => { b.onclick = () => { S.orient = b.dataset.v; update(); }; });
   $$('#place button').forEach((b) => { b.onclick = () => { S.place = b.dataset.v; update(); }; });
+  $$('#move button').forEach((b) => { b.onclick = () => { S.move = b.dataset.v; update(); }; });
+  $('#zoomLock').addEventListener('change', (e) => { S.zoomLock = e.target.checked; save(); });
   $$('#mode button').forEach((b) => { b.onclick = () => { S.mode = b.dataset.v; update(); }; });
   $('#resetDone').onclick = () => { S.done = []; update(); };
   $('#startBtn').onclick = startTrace;
@@ -574,7 +609,10 @@ function bindSetup() {
     if (tap && pts.size === 0 && e.type === 'pointerup') {
       const r = cv.getBoundingClientRect(), g = grid();
       const mx = (e.clientX - r.left - pv.ox) / pv.k, my = (e.clientY - r.top - pv.oy) / pv.k;
-      if (mx >= 0 && my >= 0 && mx <= g.totalW && my <= g.totalH) {
+      if (panMode()) {
+        S.view = { x: mx - g.tw / 2, y: my - g.th / 2 }; clampView(g);
+        renderSetup();
+      } else if (mx >= 0 && my >= 0 && mx <= g.totalW && my <= g.totalH) {
         S.tile = { c: clamp(Math.floor(mx / g.sx), 0, g.cols - 1), r: clamp(Math.floor(my / g.sy), 0, g.rows - 1) };
         renderSetup();
       }
@@ -799,7 +837,8 @@ async function startTrace() {
   setLocked(true);
   renderTrace();
   setTimeout(measure, 450);
-  const hint = placeHint(grid(), S.tile.c, S.tile.r);
+  const g0 = grid(), o0 = viewOrigin(g0), corner = placeHint(g0, o0.x, o0.y);
+  const hint = panMode() ? [corner, 'Unlock to drag the image'].filter(Boolean).join('. ') : corner;
   const msg = [hint, S.brightTip ? '' : 'Turn screen brightness all the way up'].filter(Boolean).join('. ');
   if (msg) toast(msg, 6000); else toast(`${tileName(S.tile.c, S.tile.r)} · locked`, 1200);
   if (!S.brightTip) { S.brightTip = true; save(); }
@@ -833,10 +872,10 @@ function renderTrace() {
   x.fillStyle = S.invert ? '#000' : '#fff';
   x.fillRect(0, 0, W, H);
   if (!proc) return;
-  const g = syncGrid(), k = S.pxPerMm, { c, r } = S.tile;
+  const g = syncGrid(), k = S.pxPerMm, { c, r } = S.tile, pan = panMode();
   const ink = S.invert ? '#ff8787' : '#e03131';
-
-  const s = g.sheet, x0 = c * g.sx, y0 = r * g.sy;
+  if (pan) clampView(g);
+  const s = g.sheet, { x: x0, y: y0 } = viewOrigin(g);
   x.save();
   x.scale(k, k);
   x.translate(-x0, -y0);
@@ -849,7 +888,7 @@ function renderTrace() {
   x.drawImage(proc, g.ox, g.oy, g.W, g.H);
   if (S.grid) drawGrid(x, g, 0.3);
   x.strokeStyle = ink; x.lineWidth = 0.35;
-  for (const [mx, my] of marks(g)) {
+  for (const [mx, my] of pan ? [] : marks(g)) {
     if (mx < x0 - 1 || mx > x0 + g.tw + 1 || my < y0 - 1 || my > y0 + g.th + 1) continue;
     drawCross(x, mx, my, g.ov * 0.42);
   }
@@ -864,6 +903,7 @@ function renderTrace() {
   }
   x.stroke();
   x.restore();
+  if (pan) return;
 
   // overlap guides + tile label, in tile-local mm
   x.save();
@@ -941,10 +981,22 @@ function sizeLabel(g) { return `${cm(g.W)} × ${cm(g.H)} cm`; }
 
 function updatePanel() {
   if (!tracing || locked) return;
-  const g = syncGrid(), { c, r } = S.tile;
+  const g = syncGrid(), { c, r } = S.tile, pan = panMode();
+  $('#liveSize').textContent = sizeLabel(g);
+  $('#zoomLockP').checked = S.zoomLock;
+  const how = pan ? (S.zoomLock ? 'Drag to move the image. ' : 'Drag to move, pinch to resize. ')
+    : (S.zoomLock ? '' : 'Pinch to resize. ');
+  $('#panelNote').textContent = how + 'To unlock later, tap 4× or hold a top corner.';
+  $('#map').hidden = pan; $('#mini').hidden = !pan;
+  $('#doneNext').hidden = pan; $('#resetView').hidden = !pan;
+  if (pan) {
+    $('#tileName').textContent = 'Free pan';
+    $('#tileProg').textContent = '';
+    drawMini();
+    return;
+  }
   $('#tileName').textContent = tileName(c, r);
   $('#tileProg').textContent = `${S.done.length}/${g.cols * g.rows} done`;
-  $('#liveSize').textContent = sizeLabel(g);
   const map = $('#map');
   map.style.gridTemplateColumns = `repeat(${g.cols}, 22px)`;
   let html = '';
@@ -952,6 +1004,33 @@ function updatePanel() {
     for (let cc = 0; cc < g.cols; cc++)
       html += `<b data-c="${cc}" data-r="${rr}" class="${isDone(cc, rr) ? 'done' : ''} ${cc === c && rr === r ? 'cur' : ''} ${hasInk(g, cc, rr) ? '' : 'empty'}">${tileName(cc, rr)}</b>`;
   map.innerHTML = html;
+}
+
+/* Free-pan overview: sheet, drawing and where the screen is. Tap it to jump. */
+let mini = { k: 1, ox: 0, oy: 0 };
+function drawMini() {
+  const cv = $('#mini');
+  if (cv.hidden) return;
+  const { x, W, H } = sizeCanvas(cv);
+  x.clearRect(0, 0, W, H);
+  const g = grid(), s = g.sheet, v = S.view;
+  const minX = Math.min(s.x, g.ox, v.x), minY = Math.min(s.y, g.oy, v.y);
+  const maxX = Math.max(s.x + s.w, g.ox + g.W, v.x + g.tw), maxY = Math.max(s.y + s.h, g.oy + g.H, v.y + g.th);
+  const pad = 8, k = Math.min((W - 2 * pad) / (maxX - minX), (H - 2 * pad) / (maxY - minY));
+  const ox = (W - (maxX - minX) * k) / 2 - minX * k, oy = (H - (maxY - minY) * k) / 2 - minY * k;
+  mini = { k, ox, oy };
+  x.save(); x.translate(ox, oy); x.scale(k, k);
+  x.fillStyle = 'rgba(255,253,249,.92)'; x.fillRect(s.x, s.y, s.w, s.h);
+  if (proc) { x.globalAlpha = 0.85; x.drawImage(proc, g.ox, g.oy, g.W, g.H); x.globalAlpha = 1; }
+  x.fillStyle = 'rgba(228,87,46,.18)'; x.fillRect(v.x, v.y, g.tw, g.th);
+  x.strokeStyle = '#e4572e'; x.lineWidth = 2 / k; x.strokeRect(v.x, v.y, g.tw, g.th);
+  x.restore();
+}
+
+let rafPending = 0;
+function requestTrace() {
+  if (rafPending) return;
+  rafPending = requestAnimationFrame(() => { rafPending = 0; renderTrace(); if (!locked) drawMini(); });
 }
 
 function goTile(c, r) {
@@ -962,7 +1041,7 @@ function goTile(c, r) {
   S.tile = { c, r }; save();
   renderTrace(); updatePanel();
   const dir = dr === 0 ? (dc > 0 ? 'right' : 'left') : dc === 0 ? (dr > 0 ? 'down' : 'up') : 'to it';
-  const hint = placeHint(g, c, r);
+  const hint = placeHint(g, c * g.sx, r * g.sy);
   toast(`Slide the phone ${dir} to ${tileName(c, r)}. Line up the red crosshairs` +
     (hint ? `, and the paper's ${cornersIn(g, c, r)[0]} corner with the blue mark` : ', and any paper edge with the blue line') +
     ', then lock', 4000);
@@ -971,8 +1050,25 @@ function goTile(c, r) {
 function bindPanel() {
   const moves = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   $$('.pad4 button').forEach((b) => {
-    b.onclick = () => { const [dc, dr] = moves[b.dataset.d]; goTile(S.tile.c + dc, S.tile.r + dr); };
+    b.onclick = () => {
+      const [dc, dr] = moves[b.dataset.d];
+      if (panMode()) {               // nudge the image 1 mm in the arrow's direction
+        S.view = { x: S.view.x - dc, y: S.view.y - dr }; clampView(grid()); save(); requestTrace();
+      } else goTile(S.tile.c + dc, S.tile.r + dr);
+    };
   });
+  $('#resetView').onclick = () => {
+    S.view = { x: 0, y: 0 }; save(); renderTrace(); drawMini();
+    const h = placeHint(grid(), 0, 0);
+    if (h) toast(h, 3500);
+  };
+  $('#mini').addEventListener('click', (e) => {
+    const b = e.currentTarget.getBoundingClientRect(), g = grid();
+    const mx = (e.clientX - b.left - mini.ox) / mini.k, my = (e.clientY - b.top - mini.oy) / mini.k;
+    S.view = { x: mx - g.tw / 2, y: my - g.th / 2 }; clampView(g); save();
+    renderTrace(); drawMini();
+  });
+  $('#zoomLockP').addEventListener('change', (e) => { S.zoomLock = e.target.checked; save(); updatePanel(); });
   $('#map').addEventListener('click', (e) => {
     const b = e.target.closest('b');
     if (b) goTile(+b.dataset.c, +b.dataset.r);
@@ -993,25 +1089,54 @@ function bindPanel() {
   $('#exitBtn').onclick = () => exitTrace(false);
   $('#traceView').addEventListener('pointerdown', () => { if (tracing && !locked) armIdle(); }, true);
 
-  // pinch the tracing image (while unlocked) to resize it at true scale
-  const cv = $('#trace'), pts = new Map();
-  let pinch = null;
+  /* While unlocked: one finger drags the image (free pan); two fingers pinch to resize at
+     true scale unless the zoom is locked. In free pan the pinch keeps the spot between the
+     fingers under the fingers. */
+  const cv = $('#trace'), pts = new Map(), panel = $('#panel');
+  let pinch = null, drag = null;
   const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  const mid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
   cv.addEventListener('pointerdown', (e) => {
+    cv.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 2) pinch = { d: dist(), w: S.widthMm };
+    if (pts.size === 1 && panMode()) {
+      drag = { x: e.clientX, y: e.clientY, vx: S.view.x, vy: S.view.y };
+      panel.classList.add('ghost');
+    }
+    if (pts.size === 2) {
+      drag = null;
+      if (S.zoomLock) { toast('Zoom is locked', 900); return; }
+      const g = grid(), m = mid(), k = S.pxPerMm;
+      pinch = { d: dist(), w: S.widthMm,
+        u: (S.view.x + m.x / k - g.ox) / g.W, v: (S.view.y + m.y / k - g.oy) / g.H };
+      panel.classList.add('ghost');
+    }
   });
   cv.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch && pts.size === 2) {
+    const k = S.pxPerMm;
+    if (drag && pts.size === 1) {
+      S.view = { x: drag.vx - (e.clientX - drag.x) / k, y: drag.vy - (e.clientY - drag.y) / k };
+      requestTrace();
+    } else if (pinch && pts.size === 2) {
       S.widthMm = clamp(pinch.w * dist() / pinch.d, 20, 5000);
-      renderTrace(); updatePanel();
+      if (panMode()) {
+        const g = grid(), m = mid();
+        S.view = { x: g.ox + pinch.u * g.W - m.x / k, y: g.oy + pinch.v * g.H - m.y / k };
+      }
+      requestTrace(); updatePanel();
     }
   });
   const up = (e) => {
+    if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
     if (pinch && pts.size < 2) { pinch = null; save(); scheduleProcess(); }
+    if (pts.size === 0) {
+      if (drag) { drag = null; save(); }
+      panel.classList.remove('ghost');
+      updatePanel();
+    }
   };
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);

@@ -104,13 +104,21 @@
       </section>
 
       <section class="card">
-        <h3>Tiles</h3>
-        <div class="seg" id="orient">
+        <h3>Moving the phone</h3>
+        <div class="seg" id="move">
+          <button data-v="tiles"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>Tiles</button>
+          <button data-v="pan"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>Free pan</button>
+        </div>
+        <p class="sub" id="moveInfo"></p>
+        <div class="seg spaced" id="orient">
           <button data-v="portrait"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/></svg>Portrait</button>
           <button data-v="landscape"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/></svg>Landscape</button>
         </div>
-        <label class="slider"><span>Overlap</span><output id="ovVal"></output>
+        <label class="slider" id="overlapRow"><span>Overlap</span><output id="ovVal"></output>
           <input id="overlap" type="range" min="8" max="30" step="1"></label>
+        <div class="switches">
+          <label class="switch"><input id="zoomLock" type="checkbox"><i></i>Lock zoom while tracing</label>
+        </div>
       </section>
 
       <section class="card">
@@ -194,6 +202,7 @@
     </div>
     <div class="panel-mid">
       <div id="map"></div>
+      <canvas id="mini" hidden></canvas>
       <div class="pad4">
         <button data-d="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
         <button data-d="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -204,9 +213,13 @@
     <div class="panel-actions">
       <button id="exitBtn" class="btn ghost">Setup</button>
       <button id="doneNext" class="btn ghost">Done ✓</button>
+      <button id="resetView" class="btn ghost" hidden>Reset view</button>
       <button id="lockBtn" class="btn primary">Lock</button>
     </div>
-    <p class="panel-note">Pinch to resize. To unlock later, tap 4× quickly or hold a top corner for 2 s.</p>
+    <div class="panel-foot">
+      <label class="switch dark"><input id="zoomLockP" type="checkbox"><i></i>Lock zoom</label>
+      <p class="panel-note" id="panelNote"></p>
+    </div>
   </div>
 </section>
 

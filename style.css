@@ -137,7 +137,8 @@ h1, h2, h3 { margin: 0; }
 .input.select::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -6px;
   border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); pointer-events: none; }
 
-.seg.place { margin-top: 12px; }
+.seg.place, .seg.spaced { margin-top: 12px; }
+#moveInfo { margin: 8px 0 0; }
 #placeHint:empty { display: none; }
 .status-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 #paperStatus { margin: 0; font-size: .88rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
@@ -255,7 +256,14 @@ dialog .input { margin: 14px 0 16px; }
 .pad4 [data-d=down] { grid-column: 2; grid-row: 3; }
 .panel-actions { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 8px; }
 .panel-actions .btn.ghost { color: #fff; border-color: rgba(255,255,255,.18); background: rgba(255,255,255,.06); }
-.panel-note { margin: 12px 0 0; text-align: center; font-size: .78rem; color: rgba(255,255,255,.5); }
+.panel-foot { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.panel-note { margin: 0; flex: 1; text-align: right; font-size: .76rem; line-height: 1.35; color: rgba(255,255,255,.5); }
+.switch.dark { color: #fff; flex: none; }
+.switch.dark i { background: rgba(255,255,255,.2); }
+.switch.dark input:checked + i { background: var(--accent); }
+#mini { flex: 1; min-width: 0; height: 132px; border-radius: 12px; background: rgba(255,255,255,.06); touch-action: none; }
+#panel { transition: opacity .15s; }
+#panel.ghost { opacity: .08; pointer-events: none; }
 
 #toast {
   position: fixed; left: 50%; top: 42%; transform: translateX(-50%); z-index: 20; max-width: 86vw;
