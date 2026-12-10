@@ -19,6 +19,7 @@ const DEFAULTS = {
   mode: 'outline', edge: 55, lineMm: 0.6, thresh: 128,
   invert: false, mirror: false, grid: false, gridCm: 2,
   paper: 'A3', customW: 500, customH: 700, marginMm: 10,
+  place: 'center',      // drawing on the sheet: 'center' or 'corner' (top-left, at the margin)
   tile: { c: 0, r: 0 }, done: [], gridKey: '',
   crop: null,           // {x, y, w, h} as fractions of the full picture, or null for none
   viewport: { portrait: null, landscape: null },
@@ -265,18 +266,50 @@ function viewportPx(o = S.orient) {
   return o === 'portrait' ? { w: a, h: b } : { w: b, h: a };
 }
 
-/* The tiled area starts at (0,0); the image is centred inside it at (ox,oy).
-   Tile (c,r) covers [c*sx, c*sx+tw] × [r*sy, r*sy+th]; neighbours overlap by ov. */
+/* The tile grid is anchored to the paper: tile A1 shows the sheet's top-left corner
+   INSET mm in from the screen corner, so the first placement is "paper corner on the mark".
+   Coordinates are "tiled-area" mm: the grid starts at (0,0); the sheet sits at g.sheet and the
+   drawing (centred on the sheet) at (ox,oy). Tile (c,r) covers [c*sx, c*sx+tw] × [r*sy, r*sy+th]. */
+const INSET = 8;
+
+function sheetDims(W, H) {
+  const dims = paperDims();
+  const o = fitOrient(W, H, dims, S.marginMm) || (W > H ? 'landscape' : 'portrait');
+  return o === 'landscape' ? [dims[1], dims[0]] : dims;
+}
+
 function grid() {
   const v = viewportPx();
   const tw = v.w / S.pxPerMm, th = v.h / S.pxPerMm;
   const W = S.widthMm, H = S.widthMm * aspect;
   const ov = Math.min(S.overlapMm, tw / 4, th / 4);
   const sx = tw - ov, sy = th - ov;
-  const cols = Math.max(1, Math.ceil((W - ov) / sx - 1e-9));
-  const rows = Math.max(1, Math.ceil((H - ov) / sy - 1e-9));
-  const totalW = cols * sx + ov, totalH = rows * sy + ov;
-  return { tw, th, ov, sx, sy, cols, rows, totalW, totalH, W, H, ox: (totalW - W) / 2, oy: (totalH - H) / 2 };
+  const [pw, ph] = sheetDims(W, H);
+  const corner = S.place === 'corner';
+  const dx = corner ? S.marginMm : (pw - W) / 2;              // drawing position on the sheet
+  const dy = corner ? S.marginMm : (ph - H) / 2;
+  const x0 = Math.min(-INSET, dx), y0 = Math.min(-INSET, dy); // grid origin, in sheet mm
+  const ox = dx - x0, oy = dy - y0;
+  const cols = Math.max(1, Math.ceil((ox + W - ov) / sx - 1e-9));
+  const rows = Math.max(1, Math.ceil((oy + H - ov) / sy - 1e-9));
+  return { tw, th, ov, sx, sy, cols, rows, totalW: cols * sx + ov, totalH: rows * sy + ov,
+    W, H, ox, oy, sheet: { x: -x0, y: -y0, w: pw, h: ph } };
+}
+
+const hasInk = (g, c, r) => c * g.sx < g.ox + g.W && c * g.sx + g.tw > g.ox && r * g.sy < g.oy + g.H && r * g.sy + g.th > g.oy;
+
+/* Paper corners that show on tile (c,r), as words ("top-left"…). */
+function cornersIn(g, c, r) {
+  const x0 = c * g.sx, y0 = r * g.sy, s = g.sheet, out = [];
+  for (const [n, X, Y] of [['top-left', s.x, s.y], ['top-right', s.x + s.w, s.y],
+    ['bottom-left', s.x, s.y + s.h], ['bottom-right', s.x + s.w, s.y + s.h]]) {
+    if (X > x0 + 1 && X < x0 + g.tw - 1 && Y > y0 + 1 && Y < y0 + g.th - 1) out.push(n);
+  }
+  return out;
+}
+function placeHint(g, c, r) {
+  const k = cornersIn(g, c, r);
+  return k.length ? `Put the paper's ${k[0]} corner on the blue corner mark (grey is off the paper)` : '';
 }
 
 function syncGrid() {
@@ -322,13 +355,6 @@ function maxFitWidth() {
     .map(([aw, ah]) => Math.min(aw, ah / aspect)));
 }
 
-function sheetRect(g) {
-  const dims = paperDims();
-  const o = fitOrient(g.W, g.H, dims, S.marginMm) || (g.W > g.H ? 'landscape' : 'portrait');
-  const [w, h] = o === 'landscape' ? [dims[1], dims[0]] : dims;
-  return { x: g.ox + g.W / 2 - w / 2, y: g.oy + g.H / 2 - h / 2, w, h };
-}
-
 /* ---------------- drawing helpers ---------------- */
 function drawGrid(x, g, lw) {
   const step = Math.max(5, S.gridCm * 10);
@@ -367,7 +393,7 @@ function renderPreview() {
   const { x, W, H } = sizeCanvas($('#preview'));
   x.clearRect(0, 0, W, H);
   if (!src) return;
-  const g = syncGrid(), sh = sheetRect(g);
+  const g = syncGrid(), sh = g.sheet;
   const minX = Math.min(0, sh.x), minY = Math.min(0, sh.y);
   const maxX = Math.max(g.totalW, sh.x + sh.w), maxY = Math.max(g.totalH, sh.y + sh.h);
   const pad = 14;
@@ -412,7 +438,7 @@ function renderPreview() {
         const lx = cc * g.sx + g.ov / 2 + g.sx / 2, ly = rr * g.sy + g.ov / 2 + g.sy / 2, cur = cc === c && rr === r;
         x.strokeStyle = 'rgba(255,253,249,.9)'; x.lineWidth = 4 / k;
         x.strokeText(tileName(cc, rr), lx, ly);
-        x.fillStyle = cur ? '#e4572e' : 'rgba(41,98,255,.9)';
+        x.fillStyle = cur ? '#e4572e' : hasInk(g, cc, rr) ? 'rgba(41,98,255,.9)' : 'rgba(41,98,255,.4)';
         x.fillText(tileName(cc, rr), lx, ly);
       }
     }
@@ -450,7 +476,12 @@ function renderSetup() {
   $('#sizeBadge').textContent = `${cm(g.W)} × ${cm(g.H)} cm`;
   $('#tileBadge').textContent = `${n} tile${n > 1 ? 's' : ''}` + (S.done.length ? ` · ${S.done.length} done` : '');
   $('#tileInfo').textContent =
-    `${g.cols} × ${g.rows} tiles, each ${cm(g.tw)} × ${cm(g.th)} cm, overlapping by ${cm(g.ov)} cm.`;
+    `${g.cols} × ${g.rows} tiles, each ${cm(g.tw)} × ${cm(g.th)} cm, overlapping by ${cm(g.ov)} cm.` +
+    (cornersIn(g, 0, 0).length ? " To start, put the paper's top-left corner on the blue mark on tile A1." : '');
+  let blank = 0;
+  for (let rr = 0; rr < g.rows; rr++) for (let cc = 0; cc < g.cols; cc++) if (!hasInk(g, cc, rr)) blank++;
+  $('#placeHint').textContent = blank && S.place === 'center'
+    ? `${blank} tile${blank > 1 ? 's are' : ' is'} blank paper between the corner and the drawing. Top-left avoids ${blank > 1 ? 'them' : 'it'}.` : '';
 
   const dims = paperDims();
   const o = fitOrient(g.W, g.H, dims, S.marginMm);
@@ -467,7 +498,7 @@ function renderSetup() {
   $('#customRow').hidden = S.paper !== 'Custom';
   $('#fitBtn').textContent = `Fit to ${name}`;
 
-  setSeg('orient', S.orient); setSeg('mode', S.mode);
+  setSeg('orient', S.orient); setSeg('mode', S.mode); setSeg('place', S.place);
   $$('[data-for]').forEach((l) => { l.hidden = l.dataset.for !== S.mode; });
   $('#gridSpacing').hidden = !S.grid;
   $('#ovVal').textContent = `${S.overlapMm} mm`;
@@ -513,6 +544,7 @@ function bindSetup() {
   const check = (id, key) => $('#' + id).addEventListener('change', (e) => { S[key] = e.target.checked; update(); });
   check('invert', 'invert'); check('mirror', 'mirror'); check('gridOn', 'grid');
   $$('#orient button').forEach((b) => { b.onclick = () => { S.orient = b.dataset.v; update(); }; });
+  $$('#place button').forEach((b) => { b.onclick = () => { S.place = b.dataset.v; update(); }; });
   $$('#mode button').forEach((b) => { b.onclick = () => { S.mode = b.dataset.v; update(); }; });
   $('#resetDone').onclick = () => { S.done = []; update(); };
   $('#startBtn').onclick = startTrace;
@@ -767,8 +799,10 @@ async function startTrace() {
   setLocked(true);
   renderTrace();
   setTimeout(measure, 450);
-  if (!S.brightTip) { toast('Tip: turn screen brightness all the way up', 3500); S.brightTip = true; save(); }
-  else toast(`${tileName(S.tile.c, S.tile.r)} · locked`, 1200);
+  const hint = placeHint(grid(), S.tile.c, S.tile.r);
+  const msg = [hint, S.brightTip ? '' : 'Turn screen brightness all the way up'].filter(Boolean).join('. ');
+  if (msg) toast(msg, 6000); else toast(`${tileName(S.tile.c, S.tile.r)} · locked`, 1200);
+  if (!S.brightTip) { S.brightTip = true; save(); }
 }
 
 function exitTrace(fromPop) {
@@ -802,18 +836,33 @@ function renderTrace() {
   const g = syncGrid(), k = S.pxPerMm, { c, r } = S.tile;
   const ink = S.invert ? '#ff8787' : '#e03131';
 
+  const s = g.sheet, x0 = c * g.sx, y0 = r * g.sy;
   x.save();
   x.scale(k, k);
-  x.translate(-c * g.sx, -r * g.sy);
+  x.translate(-x0, -y0);
+  // grey off the paper, white (or black when inverted) on it
+  x.fillStyle = S.invert ? '#3b3b3b' : '#bcbcbc';
+  x.fillRect(x0 - 1, y0 - 1, g.tw + 2, g.th + 2);
+  x.fillStyle = S.invert ? '#000' : '#fff';
+  x.fillRect(s.x, s.y, s.w, s.h);
   x.imageSmoothingQuality = 'high';
   x.drawImage(proc, g.ox, g.oy, g.W, g.H);
   if (S.grid) drawGrid(x, g, 0.3);
   x.strokeStyle = ink; x.lineWidth = 0.35;
-  const x0 = c * g.sx, y0 = r * g.sy;
   for (const [mx, my] of marks(g)) {
     if (mx < x0 - 1 || mx > x0 + g.tw + 1 || my < y0 - 1 || my > y0 + g.th + 1) continue;
     drawCross(x, mx, my, g.ov * 0.42);
   }
+  // paper edge, with bold corner marks to put the paper's corners on
+  x.strokeStyle = S.invert ? '#74c0fc' : '#1971c2';
+  x.lineWidth = 0.4;
+  x.strokeRect(s.x, s.y, s.w, s.h);
+  x.lineWidth = 1.4; x.lineCap = 'square';
+  x.beginPath();
+  for (const [X, Y, dx, dy] of [[s.x, s.y, 1, 1], [s.x + s.w, s.y, -1, 1], [s.x, s.y + s.h, 1, -1], [s.x + s.w, s.y + s.h, -1, -1]]) {
+    x.moveTo(X + dx * 12, Y); x.lineTo(X, Y); x.lineTo(X, Y + dy * 12);
+  }
+  x.stroke();
   x.restore();
 
   // overlap guides + tile label, in tile-local mm
@@ -829,7 +878,9 @@ function renderTrace() {
   x.stroke();
   x.setLineDash([]);
   x.fillStyle = ink; x.font = '600 4.5px system-ui, sans-serif'; x.textBaseline = 'top';
-  x.fillText(tileName(c, r), (c > 0 ? g.ov : 0) + 2.5, (r > 0 ? g.ov : 0) + 2.5);
+  const lx = Math.min(Math.max(c > 0 ? g.ov : 0, s.x - x0 + 1), g.tw - 14) + 2.5;
+  const ly = Math.min(Math.max(r > 0 ? g.ov : 0, s.y - y0 + 1), g.th - 10) + 2.5;
+  x.fillText(tileName(c, r), lx, ly);
   x.restore();
 }
 
@@ -899,7 +950,7 @@ function updatePanel() {
   let html = '';
   for (let rr = 0; rr < g.rows; rr++)
     for (let cc = 0; cc < g.cols; cc++)
-      html += `<b data-c="${cc}" data-r="${rr}" class="${isDone(cc, rr) ? 'done' : ''} ${cc === c && rr === r ? 'cur' : ''}">${tileName(cc, rr)}</b>`;
+      html += `<b data-c="${cc}" data-r="${rr}" class="${isDone(cc, rr) ? 'done' : ''} ${cc === c && rr === r ? 'cur' : ''} ${hasInk(g, cc, rr) ? '' : 'empty'}">${tileName(cc, rr)}</b>`;
   map.innerHTML = html;
 }
 
@@ -911,7 +962,10 @@ function goTile(c, r) {
   S.tile = { c, r }; save();
   renderTrace(); updatePanel();
   const dir = dr === 0 ? (dc > 0 ? 'right' : 'left') : dc === 0 ? (dr > 0 ? 'down' : 'up') : 'to it';
-  toast(`Slide the phone ${dir} to ${tileName(c, r)}, line up the red crosshairs, then lock`, 3000);
+  const hint = placeHint(g, c, r);
+  toast(`Slide the phone ${dir} to ${tileName(c, r)}. Line up the red crosshairs` +
+    (hint ? `, and the paper's ${cornersIn(g, c, r)[0]} corner with the blue mark` : ', and any paper edge with the blue line') +
+    ', then lock', 4000);
 }
 
 function bindPanel() {

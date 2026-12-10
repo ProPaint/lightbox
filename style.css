@@ -137,6 +137,8 @@ h1, h2, h3 { margin: 0; }
 .input.select::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -6px;
   border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); pointer-events: none; }
 
+.seg.place { margin-top: 12px; }
+#placeHint:empty { display: none; }
 .status-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
 #paperStatus { margin: 0; font-size: .88rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
 #paperStatus.ok { color: var(--ok); }
@@ -241,6 +243,7 @@ dialog .input { margin: 14px 0 16px; }
   min-width: 26px; height: 24px; font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center;
   background: rgba(255,255,255,.1); color: rgba(255,255,255,.75); border-radius: 6px;
 }
+#map b.empty { opacity: .45; }
 #map b.done { background: rgba(64, 192, 87, .35); color: #fff; }
 #map b.cur { background: var(--accent); color: #fff; }
 .pad4 { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 44px); gap: 3px; }
