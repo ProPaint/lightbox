@@ -984,7 +984,15 @@ window.addEventListener('resize', () => {
 });
 
 bindSetup(); bindCrop(); bindCal(); bindLock(); bindPanel();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // When a new version takes over, reload once so it is used right away (not mid-trace).
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded && !tracing) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 
 (async function boot() {
   syncInputs();

@@ -1,10 +1,13 @@
 /* Lightbox service worker: offline cache + Android share target. */
-const VERSION = 'lightbox-v2';
+const VERSION = 'lightbox-v3';
 const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' skips the browser's HTTP cache so a new version never caches old files
+  e.waitUntil(caches.open(VERSION)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -36,15 +39,19 @@ self.addEventListener('fetch', (e) => {
 
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
 
-  // Stale-while-revalidate: instant offline start, picks up updates on the next launch.
+  // Network first, so updates show up straight away; the cache is the offline fallback
+  // (also used when the network is too slow to answer within 3 s).
   e.respondWith((async () => {
     const cache = await caches.open(VERSION);
-    const hit = await cache.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then((r) => {
-      if (r.ok) cache.put(e.request, r.clone());
-      return r;
-    }).catch(() => null);
-    if (hit) { e.waitUntil(net); return hit; }
-    return (await net) || new Response('Offline', { status: 503 });
+    const net = fetch(new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }))
+      .then((r) => { if (r.ok) cache.put(e.request, r.clone()); return r; });
+    net.catch(() => {});
+    const cached = () => cache.match(e.request, { ignoreSearch: true });
+    const slow = new Promise((res) => setTimeout(res, 3000)).then(cached);
+    try {
+      const r = await Promise.race([net, slow.then((c) => c || net)]);
+      if (r) return r;
+    } catch { /* offline */ }
+    return (await cached()) || new Response('Offline', { status: 503 });
   })());
 });
