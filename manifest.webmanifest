@@ -1,7 +1,7 @@
 {
   "name": "Lightbox tracer",
   "short_name": "Lightbox",
-  "description": "Trace images through paper laid on your phone, at real scale, tile by tile.",
+  "description": "Trace images through paper laid on your phone or tablet, at real scale, tile by tile.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -266,7 +266,37 @@ dialog .input { margin: 14px 0 16px; }
 #panel.ghost { opacity: .08; pointer-events: none; }
 
 #toast {
-  position: fixed; left: 50%; top: 42%; transform: translateX(-50%); z-index: 20; max-width: 86vw;
+  position: fixed; left: 50%; top: 42%; transform: translateX(-50%); z-index: 20; max-width: min(86vw, 460px);
   background: rgba(24, 22, 20, .92); color: #fff; padding: 12px 18px; border-radius: 14px; text-align: center;
   font-size: .92rem; font-weight: 500; line-height: 1.35; pointer-events: none; box-shadow: 0 8px 30px rgba(0,0,0,.25);
+}
+
+.works {
+  display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 12px; padding: 5px 12px; border-radius: 999px;
+  background: rgba(255,255,255,.1); color: rgba(255,255,255,.8); font-size: .78rem; font-weight: 600;
+}
+
+/* ---------- tablets & big screens ---------- */
+@media (min-width: 640px) {
+  .wrap { max-width: 680px; padding-left: 24px; padding-right: 24px; }
+  /* trace panel: a centred floating card instead of a full-width sheet */
+  #panel { left: 0; right: 0; margin: 0 auto; width: 480px; bottom: 16px; }
+  #map { max-height: 200px; }
+  #map b { min-width: 30px; height: 28px; font-size: 11px; }
+  #mini { height: 160px; }
+}
+@media (min-width: 900px) {
+  /* setup: preview on the left (sticky), settings on the right */
+  .wrap {
+    max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr) 420px;
+    column-gap: 28px; align-items: start; padding-top: 8px; padding-bottom: 24px;
+  }
+  .wrap:has(#controls[hidden]) { grid-template-columns: minmax(0, 760px); justify-content: center; }
+  #calWarn { grid-column: 1 / -1; }
+  .col-preview { position: sticky; top: calc(64px + env(safe-area-inset-top)); }
+  #stage { height: calc(100dvh - 190px); min-height: 380px; }
+  #controls { grid-column: 2; padding-bottom: 96px; }  /* room for the start button, and keeps the preview pinned */
+  /* start button sits under the settings column */
+  .dock { left: auto; right: max(10px, calc((100vw - 1240px) / 2 + 10px)); width: 448px; padding-left: 14px; padding-right: 14px; }
+  .dock .btn { max-width: none; }
 }

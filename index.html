@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#f7f4ee">
 <title>Lightbox</title>
+<meta name="description" content="Turn a phone or tablet into a tracing lightbox: trace images through paper at real scale, tile by tile.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -26,6 +27,7 @@
       <button id="calWarnBtn" class="textbtn">Calibrate</button>
     </div>
 
+    <div class="col-preview">
     <div id="stage">
       <canvas id="preview"></canvas>
 
@@ -36,8 +38,9 @@
           <path d="M62 82 C70 58 84 50 96 62 S104 80 94 86" fill="none" stroke="#1d1b18" stroke-width="3" stroke-linecap="round"/>
           <path d="M112 50 l14 -26 6 3 -14 26 -7 4 z" fill="#f2c94c" stroke="#1d1b18" stroke-width="1.5" stroke-linejoin="round"/>
         </svg>
+        <span class="works">Works on phones &amp; tablets</span>
         <h2>Trace anything, at any size</h2>
-        <p>Lay paper on your phone and trace at true scale. For big drawings, slide the phone under the paper one tile at a time.</p>
+        <p>Lay paper on your phone or tablet and trace at true scale. For big drawings, slide the screen under the paper one tile at a time.</p>
         <div class="row">
           <label for="file" class="btn primary">Choose image</label>
           <button class="btn urlBtn">From link</button>
@@ -61,6 +64,7 @@
       </div>
     </div>
     <p class="hint" id="previewHint" hidden>Pinch to resize · tap a tile to start there</p>
+    </div>
 
     <div id="controls" hidden>
       <section class="card">
@@ -104,7 +108,7 @@
       </section>
 
       <section class="card">
-        <h3>Moving the phone</h3>
+        <h3>Moving the screen</h3>
         <div class="seg" id="move">
           <button data-v="tiles"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>Tiles</button>
           <button data-v="pan"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/></svg>Free pan</button>

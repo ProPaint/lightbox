@@ -1,5 +1,5 @@
 'use strict';
-/* Lightbox: trace images through paper laid on a phone screen.
+/* Lightbox: trace images through paper laid on a phone or tablet screen.
    Units: everything geometric is in millimetres; S.pxPerMm converts to CSS px. */
 
 const $ = (s) => document.querySelector(s);
@@ -831,7 +831,8 @@ async function startTrace() {
   $('#setup').hidden = true; $('#traceView').hidden = false;
   history.pushState({ trace: 1 }, '');
   wentFull = false;
-  try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); wentFull = true; } catch { /* not supported */ }
+  const de = document.documentElement;
+  try { await (de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen()); wentFull = true; } catch { /* not supported */ }
   try { await screen.orientation.lock(S.orient); } catch { /* not supported */ }
   wake();
   setLocked(true);
@@ -850,6 +851,7 @@ function exitTrace(fromPop) {
   setLocked(false);
   clearTimeout(idleTimer);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else if (document.webkitFullscreenElement) document.webkitExitFullscreen?.();
   try { screen.orientation.unlock(); } catch { /* ignore */ }
   wakeLock?.release().catch(() => {}); wakeLock = null;
   $('#traceView').hidden = true; $('#setup').hidden = false;
@@ -861,7 +863,7 @@ function exitTrace(fromPop) {
 function measure() {
   if (!tracing) return;
   const w = innerWidth, h = innerHeight, o = w < h ? 'portrait' : 'landscape';
-  if (o !== S.orient) { toast(`Turn the phone to ${S.orient}`, 2500); renderTrace(); return; }
+  if (o !== S.orient) { toast(`Turn the screen to ${S.orient}`, 2500); renderTrace(); return; }
   const v = S.viewport[o];
   if (!v || Math.abs(v.w - w) > 1 || Math.abs(v.h - h) > 1) { S.viewport[o] = { w, h }; save(); }
   renderTrace(); updatePanel();
@@ -1042,7 +1044,7 @@ function goTile(c, r) {
   renderTrace(); updatePanel();
   const dir = dr === 0 ? (dc > 0 ? 'right' : 'left') : dc === 0 ? (dr > 0 ? 'down' : 'up') : 'to it';
   const hint = placeHint(g, c * g.sx, r * g.sy);
-  toast(`Slide the phone ${dir} to ${tileName(c, r)}. Line up the red crosshairs` +
+  toast(`Slide the screen ${dir} to ${tileName(c, r)}. Line up the red crosshairs` +
     (hint ? `, and the paper's ${cornersIn(g, c, r)[0]} corner with the blue mark` : ', and any paper edge with the blue line') +
     ', then lock', 4000);
 }
