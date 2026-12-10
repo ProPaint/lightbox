@@ -8,9 +8,9 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const cm = (mm) => (mm / 10).toFixed(1);
 
 const CARD_W = 85.6, CARD_H = 53.98;
-const PAPERS = { A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], A0: [841, 1189],
+const PAPERS = { A6: [105, 148], A5: [148, 210], A4: [210, 297], A3: [297, 420], A2: [420, 594], A1: [594, 841], A0: [841, 1189],
   Letter: [215.9, 279.4], Tabloid: [279.4, 431.8] };
-const SERIES = ['A4', 'A3', 'A2', 'A1', 'A0'];
+const SERIES = ['A6', 'A5', 'A4', 'A3', 'A2', 'A1', 'A0'];
 
 const DEFAULTS = {
   pxPerMm: 6.3, calibrated: false,
